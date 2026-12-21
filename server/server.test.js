@@ -22,7 +22,7 @@ const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////
 test("sert la page et le fond de carte", async () => {
   const r = await fetch(base + "/");
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /Signaler un problème/);
+  assert.match(await r.text(), /signalements espace public/);
   assert.equal((await fetch(base + "/fond-herrlisheim.json")).status, 200);
   assert.equal((await fetch(base + "/../server/server.js")).status, 404);
 });
