@@ -20,4 +20,6 @@ if which=="div": o=get("theme=divisions/type=division_area",["names","subtype"],
 if which=="seg": o=get("theme=transportation/type=segment",["names","class","subtype"])
 if which=="bld": o=get("theme=buildings/type=building",["class"])
 if which=="water": o=get("theme=base/type=water",["class","subtype"])
+if which=="land": o=get("theme=base/type=land",["class","subtype"])
+if which=="landuse": o=get("theme=base/type=land_use",["class","subtype"])
 json.dump(o,open(which+".json","w"),default=str)

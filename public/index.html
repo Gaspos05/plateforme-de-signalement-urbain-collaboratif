@@ -14,7 +14,12 @@
 --bg:#16191d;--panel:#1c2025;--card:#23282e;--line:#2d333a;
 --ink:#e6e3dd;--mute:#9298a0;--faint:#6b727a;
 --acc:#9fd3c7;--warn:#e8a598;
---map:#14171a;--bld:#262b31;--water:#1d3142;--road:#3a4149;--road2:#4d5560;--road3:#6a7280}
+--map:#14171a;--bld:#272c32;--road:#3a4149;--road2:#56606b;--road3:#6a7280;
+/* axes routiers : teintes sourdes, plus chaudes et plus claires selon l'importance */
+--r-motorway:#b88470;--r-main:#b5a074;--r-tertiary:#8e9aa6;--r-res:#56606b;--r-minor:#3c434b;
+/* trame verte et bleue */
+--foret:#2f4d3b;--prairie:#283b2f;--parc:#35553f;--verger:#2c4532;--humide:#23424a;--arbre:#5f9670;
+--water:#24506d;--river:#5b93ba}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
@@ -59,8 +64,10 @@ input[type=file]::file-selector-button{border:1px solid var(--line);background:v
 .geo.ok{border-left-color:var(--acc);color:var(--ink)}
 .geo .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .geo .acts button{min-height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:13px;color:var(--mute)}
-details{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
-summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:32px;display:flex;align-items:center}
+.about{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+.about h3{font:500 13px Inter,sans-serif;color:var(--mute)}
+.about h3 small{color:var(--faint)}
+.about label{margin-top:10px}
 .note{font-size:12px;color:var(--faint);margin:6px 0 0}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--mute)}
 .check input{width:18px;height:18px;flex:none;margin:1px 0 0;accent-color:var(--acc)}
@@ -171,8 +178,8 @@ code{color:var(--acc)}
       <img id="photoPrev" alt="" hidden>
       <p class="note" id="photoNote"></p>
 
-      <details>
-        <summary>À propos de vous · facultatif</summary>
+      <div class="about">
+        <h3>À propos de vous <small>· facultatif</small></h3>
         <div class="row">
           <div><label for="age">Âge</label>
             <select id="age"><option value="">—</option><option>moins de 15 ans</option><option>15-24 ans</option><option>25-39 ans</option><option>40-54 ans</option><option>55-69 ans</option><option>70 ans et plus</option></select></div>
@@ -183,7 +190,7 @@ code{color:var(--acc)}
         </div>
         <datalist id="communes"><option>Herrlisheim</option><option>Drusenheim</option><option>Offendorf</option><option>Rohrwiller</option><option>Gambsheim</option><option>Weyersheim</option><option>Bischwiller</option><option>Haguenau</option></datalist>
         <p class="note">Uniquement pour les statistiques. Aucun nom n'est demandé.</p>
-      </details>
+      </div>
 
       <label class="check" style="margin-top:18px"><input type="checkbox" id="pub"> Le problème est sur l'espace public (rue, trottoir, place, parc), pas sur une propriété privée.</label>
 
@@ -243,10 +250,14 @@ function loadBase(){
   }).then(fc=>{
     const F=k=>({type:"FeatureCollection",features:fc.features.filter(f=>f.properties.k===k)});
     base=L.layerGroup().addTo(map);
-    L.geoJSON(F("eau"),{style:{stroke:false,fillColor:css("--water"),fillOpacity:1},interactive:false}).addTo(base);
+    /* trame verte */
+    L.geoJSON(F("vert"),{style:f=>({stroke:false,fillColor:css("--"+f.properties.v),fillOpacity:1}),interactive:false}).addTo(base);
+    L.geoJSON(F("arbre"),{pointToLayer:(f,ll)=>L.circleMarker(ll,{radius:2.5,stroke:false,fillColor:css("--arbre"),fillOpacity:.9,interactive:false}),style:{color:css("--arbre"),weight:2,opacity:.8},interactive:false}).addTo(base);
+    /* trame bleue */
+    L.geoJSON(F("eau"),{style:f=>/Line/.test(f.geometry.type)?{color:css("--river"),weight:/river|canal/.test(f.properties.c)?3:1.6,opacity:.9,lineCap:"round"}:{color:css("--river"),weight:.8,opacity:.6,fillColor:css("--water"),fillOpacity:1},interactive:false}).addTo(base);
     L.geoJSON(F("bati"),{style:{stroke:false,fillColor:css("--bld"),fillOpacity:1},interactive:false}).addTo(base);
     const roads=F("route");
-    const rc=c=>/motorway|trunk|primary|secondary/.test(c)?css("--road3"):/tertiary|residential|unclassified|living/.test(c)?css("--road2"):css("--road");
+    const rc=c=>css(/motorway|trunk/.test(c)?"--r-motorway":/primary|secondary/.test(c)?"--r-main":/tertiary/.test(c)?"--r-tertiary":/residential|unclassified|living/.test(c)?"--r-res":"--r-minor");
     const roadL=L.geoJSON(roads,{style:f=>({color:rc(f.properties.c),weight:RW[f.properties.c]||2,lineCap:"round",lineJoin:"round",dashArray:/track|path|footway|steps/.test(f.properties.c)?"2 4":null}),interactive:false}).addTo(base);
     const sc=()=>{const k=Math.max(.6,Math.min(2.2,(map.getZoom()-13)/2.5));roadL.setStyle(f=>({weight:(RW[f.properties.c]||2)*k}))};map.on("zoomend",sc);sc();
     const named={};roads.features.forEach(f=>{const n=f.properties.n;if(n&&f.geometry.type==="LineString"){const len=f.geometry.coordinates.length;if(!named[n]||len>named[n].len)named[n]={len,f}}});

@@ -22,9 +22,24 @@ for r in json.load(open('div.json')):
         n=r['names']['primary']
         feats.append({"type":"Feature","properties":{"k":"commune" if n=="Herrlisheim" else "voisine","n":n},"geometry":g(shape(r['g']),0.00005)})
 for r in json.load(open('water.json')):
+    if r['class']=='swimming_pool': continue  # piscines : souvent privées, hors trame bleue
     s=shape(r['g']).intersection(B)
     if s.is_empty: continue
     feats.append({"type":"Feature","properties":{"k":"eau","c":r['class']},"geometry":g(shape(r['g']),0.00002)})
+# trame verte : boisements, prairies, parcs, zones humides, arbres
+VERT={"forest":"foret","wood":"foret","scrub":"prairie","grassland":"prairie","meadow":"prairie","grass":"prairie",
+      "park":"parc","garden":"parc","cemetery":"parc","pitch":"parc","playground":"parc","allotments":"parc","orchard":"verger",
+      "wetland":"humide"}
+for f in ('land.json','landuse.json'):
+    try: rows=json.load(open(f))
+    except FileNotFoundError: continue
+    for r in rows:
+        sh=shape(r['g'])
+        if sh.intersection(B).is_empty: continue
+        if r['class'] in ('tree','tree_row'):
+            feats.append({"type":"Feature","properties":{"k":"arbre"},"geometry":g(sh)}); continue
+        v=VERT.get(r['class'])
+        if v: feats.append({"type":"Feature","properties":{"k":"vert","v":v},"geometry":g(sh,0.00002)})
 bl=[shape(r['g']) for r in json.load(open('bld.json'))]
 u=unary_union(bl)
 feats.append({"type":"Feature","properties":{"k":"bati"},"geometry":g(u,0.000015)})
