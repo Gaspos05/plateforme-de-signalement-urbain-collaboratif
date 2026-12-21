@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signalements espace public — Herrlisheim</title>
+<meta name="claude:search" content="Carte collaborative et ouverte pour signaler les problèmes de l'espace public d'une commune : passages piétons dangereux, trottoirs étroits ou mal entretenus, chaussée dégradée. On place un point, une ligne ou une zone sur la carte, on choisit une catégorie, on ajoute une photo et on exporte tous les signalements en CSV ou GeoJSON. Ressemble à un outil de signalement citoyen de type « dans ma rue ».">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1622);--ink:light-dark(#14202e,#e8eef5);--mute:light-dark(#5a6878,#9fb0c2);
+--line:light-dark(#d9e0e8,#25344a);--card:light-dark(#f3f6f9,#15202f);
+--blue:#0b4f9c;--blue2:light-dark(#0b4f9c,#5fa3f0);--red:#e0322b;--sun:#ffc21a;
+--map:light-dark(#eef1ee,#101a26);--bld:light-dark(#c9c3ba,#3a4656);--road:light-dark(#ffffff,#56677c);--roadline:light-dark(#b7b2aa,#2a3747)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.08;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+header{background:var(--blue);color:#fff;padding:18px max(16px,calc((100% - 1400px)/2))}
+header .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(26px,4vw,40px);font-weight:700}
+header p{margin:6px 0 0;max-width:70ch;opacity:.9}
+.figs{display:flex;gap:20px;flex-wrap:wrap}
+.fig b{display:block;font:700 30px/1 Outfit,sans-serif}
+.fig span{font-size:13px;opacity:.85}
+main{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:0;max-width:1400px;margin:0 auto;border-inline:1px solid var(--line)}
+#mapwrap{position:relative;min-height:560px;height:calc(100vh - 150px);max-height:900px}
+#map{position:absolute;inset:0;background:var(--map)}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;height:calc(100vh - 150px);min-height:560px;max-height:900px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;min-height:48px;border:0;background:none;font-weight:600;border-bottom:3px solid transparent;color:var(--mute)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+.pane{overflow:auto;padding:16px;flex:1}
+.pane[hidden]{display:none}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+label small{font-weight:400;color:var(--mute)}
+input[type=text],input[type=number],select,textarea{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+textarea{min-height:84px;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg button{min-height:52px;border:2px solid var(--line);border-radius:10px;background:var(--card);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px}
+.seg button svg{width:22px;height:22px}
+.seg button[aria-pressed=true]{border-color:var(--red);background:light-dark(#fdecea,#3a1715)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff;width:100%;min-height:50px;font-size:17px;margin-top:18px}
+.btn.main:disabled{opacity:.45;cursor:not-allowed}
+.geo{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--card);font-size:14px}
+.geo.ok{border-left:4px solid #1d9a52}.geo.no{border-left:4px solid var(--red)}
+.geo .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.geo .acts button{min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+fieldset{border:1px dashed var(--line);border-radius:10px;padding:4px 12px 12px;margin:18px 0 0}
+legend{font-size:14px;font-weight:600;padding:0 6px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:500;font-size:14px}
+.check input{width:22px;height:22px;flex:none;margin:1px 0 0}
+#photoPrev{display:block;max-width:100%;max-height:160px;border-radius:8px;margin-top:8px}
+.list{list-style:none;margin:0;padding:0}
+.list li{border-bottom:1px solid var(--line);padding:12px 2px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;cursor:pointer}
+.list li:hover{background:var(--card)}
+.list .dot{width:14px;height:14px;border-radius:50%;margin-top:4px}
+.list h3{font-size:16px;font-weight:600}
+.list p{margin:0;font-size:14px;color:var(--mute);grid-column:2}
+.list img{grid-column:2;max-width:140px;border-radius:6px}
+.bars div{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;font-size:14px;margin:6px 0}
+.bars i{display:block;height:8px;border-radius:4px;margin-top:3px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+.status{font-size:13px;padding:8px 12px;border-radius:8px;background:light-dark(#fff6d6,#3a3010);margin-bottom:10px}
+.status:empty{display:none}
+#hint{position:absolute;z-index:500;left:50%;transform:translateX(-50%);top:12px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:14px;font-weight:500;max-width:90%;text-align:center;pointer-events:none}
+#hint:empty{display:none}
+#mapctl{position:absolute;z-index:500;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+#mapctl button{min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;box-shadow:0 1px 4px #0003}
+#loading{position:absolute;inset:0;display:grid;place-items:center;z-index:600;background:var(--map);font-weight:600}
+#loading[hidden]{display:none}
+.pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 5px #0006}
+.vx{width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid #fff;box-shadow:0 0 3px #000a}
+.leaflet-container{font:14px Inter,system-ui,sans-serif;background:var(--map)}
+.leaflet-tooltip.rname{background:none;border:0;box-shadow:none;color:var(--mute);font-size:11px;font-weight:600;text-shadow:0 0 3px var(--map),0 0 3px var(--map)}
+.leaflet-tooltip.rname::before{display:none}
+.leaflet-popup-content img{max-width:220px;border-radius:6px;display:block;margin-top:6px}
+footer{max-width:1400px;margin:0 auto;padding:18px 16px 30px;font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
+footer a{color:var(--blue2)}
+#copyBox{width:100%;min-height:120px;font:12px ui-monospace,monospace;margin-top:8px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#mapwrap{height:62vh;min-height:380px}aside{height:auto;max-height:none;min-height:0;border-left:0;border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>Signaler un problème dans l'espace public</h1>
+      <p>Herrlisheim (67850) — carte collaborative et ouverte. Placez un point, tracez une ligne ou une zone à l'endroit exact du problème : trottoir, passage piéton, chaussée, éclairage…</p>
+    </div>
+    <div class="figs" aria-live="polite">
+      <div class="fig"><b id="fTotal">0</b><span>signalements</span></div>
+      <div class="fig"><b id="fTop">—</b><span id="fTopL">catégorie la plus citée</span></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="mapwrap">
+    <div id="map" role="application" aria-label="Carte de Herrlisheim"></div>
+    <div id="hint"></div>
+    <div id="mapctl">
+      <button id="bOsm" type="button" aria-pressed="false" title="Fond OpenStreetMap (fonctionne hors de claude.ai)">Fond OSM</button>
+      <button id="bFit" type="button">Recentrer</button>
+    </div>
+    <div id="loading">Chargement du fond de carte…</div>
+  </div>
+
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tNew" aria-selected="true" aria-controls="pNew">Nouveau</button>
+      <button role="tab" id="tList" aria-selected="false" aria-controls="pList">Signalements</button>
+      <button role="tab" id="tData" aria-selected="false" aria-controls="pData">Données</button>
+    </div>
+
+    <form class="pane" id="pNew" role="tabpanel" novalidate>
+      <div class="status" id="dbStatus"></div>
+      <label style="margin-top:0">1. Où se situe le problème ? <small>(obligatoire)</small></label>
+      <div class="seg" id="modes">
+        <button type="button" data-m="point" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Point</button>
+        <button type="button" data-m="line" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 18 9 8l6 7 6-10"/></svg>Ligne</button>
+        <button type="button" data-m="polygon" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="2.2"><path d="M4 7l8-4 8 6-3 11H6z"/></svg>Zone</button>
+      </div>
+      <div class="geo no" id="geoBox">Choisissez un type puis cliquez sur la carte.</div>
+
+      <label for="cat">2. Type de problème <small>(obligatoire)</small></label>
+      <select id="cat" required></select>
+
+      <label for="grav">Gravité</label>
+      <select id="grav">
+        <option value="faible">Gênant</option>
+        <option value="moyenne" selected>Dangereux par moments</option>
+        <option value="forte">Très dangereux</option>
+      </select>
+
+      <label for="desc">Description <small>(ce qui pose problème, pour qui, quand)</small></label>
+      <textarea id="desc" maxlength="1500" placeholder="Ex. : le passage piéton devant l'école n'est pas visible la nuit, les voitures ne s'arrêtent pas."></textarea>
+
+      <label for="photo">Photo <small>(facultatif)</small></label>
+      <input type="file" id="photo" accept="image/*">
+      <img id="photoPrev" alt="" hidden>
+      <p class="note" id="photoNote"></p>
+
+      <fieldset>
+        <legend>À propos de vous — facultatif</legend>
+        <div class="row">
+          <div><label for="age">Âge</label>
+            <select id="age"><option value="">—</option><option>moins de 15 ans</option><option>15-24 ans</option><option>25-39 ans</option><option>40-54 ans</option><option>55-69 ans</option><option>70 ans et plus</option></select></div>
+          <div><label for="genre">Genre</label>
+            <select id="genre"><option value="">—</option><option>Femme</option><option>Homme</option><option>Autre</option><option>Ne souhaite pas répondre</option></select></div>
+          <div><label for="res">Commune</label>
+            <input type="text" id="res" list="communes" maxlength="80" placeholder="Herrlisheim"></div>
+        </div>
+        <datalist id="communes"><option>Herrlisheim</option><option>Drusenheim</option><option>Offendorf</option><option>Rohrwiller</option><option>Gambsheim</option><option>Weyersheim</option><option>Bischwiller</option><option>Haguenau</option></datalist>
+        <p class="note">Ces informations servent uniquement aux statistiques. Aucun nom n'est demandé.</p>
+      </fieldset>
+
+      <label class="check" style="margin-top:18px"><input type="checkbox" id="pub"> Le problème se situe sur l'espace public (rue, trottoir, place, parc…), pas sur une propriété privée.</label>
+
+      <button class="btn main" id="send" type="submit" disabled>Envoyer le signalement</button>
+      <p class="note" id="sendNote"></p>
+    </form>
+
+    <div class="pane" id="pList" role="tabpanel" hidden>
+      <label for="fCat" style="margin-top:0">Filtrer par catégorie</label>
+      <select id="fCat"><option value="">Toutes les catégories</option></select>
+      <ul class="list" id="list"></ul>
+    </div>
+
+    <div class="pane" id="pData" role="tabpanel" hidden>
+      <h2 style="font-size:22px">Exporter les données</h2>
+      <p class="note" style="font-size:14px">Tous les signalements, avec coordonnées (WGS84), géométrie WKT, catégorie et informations facultatives. Le CSV s'ouvre dans un tableur ou dans QGIS (champ <code>wkt</code>).</p>
+      <div class="toolbar">
+        <button class="btn" id="dlCsv" type="button">Télécharger CSV</button>
+        <button class="btn" id="dlGeo" type="button">Télécharger GeoJSON</button>
+        <button class="btn" id="cpCsv" type="button">Copier le CSV</button>
+      </div>
+      <p class="note" id="dlNote"></p>
+      <textarea id="copyBox" readonly hidden aria-label="CSV à copier"></textarea>
+      <h2 style="font-size:22px;margin-top:22px">Répartition par catégorie</h2>
+      <div class="bars" id="bars"></div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  Fond de carte : <a href="https://overturemaps.org">Overture Maps Foundation</a> (données issues d'OpenStreetMap © contributeurs, ODbL). Bibliothèque cartographique : <a href="https://leafletjs.com">Leaflet</a> (BSD-2). Les signalements sont des données ouvertes exportables en CSV et GeoJSON. Seuls les problèmes situés sur l'espace public sont pris en compte.
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const CATS=[
+ ["Piétons",["Passage piéton dangereux","Passage piéton manquant","Trottoir trop étroit","Trottoir dégradé ou mal entretenu","Trottoir encombré (voitures, poubelles, haies)","Absence de trottoir","Bateau / abaissé manquant (fauteuil, poussette)"]],
+ ["Vélo",["Aménagement cyclable dangereux","Aménagement cyclable manquant","Stationnement vélo manquant"]],
+ ["Chaussée et circulation",["Chaussée dégradée / nid-de-poule","Vitesse excessive","Carrefour dangereux","Visibilité insuffisante","Signalisation manquante ou abîmée","Marquage au sol effacé","Stationnement gênant récurrent"]],
+ ["Cadre de vie",["Éclairage public défaillant","Mobilier urbain dégradé","Manque de bancs","Manque d'ombre / d'arbres","Dépôts sauvages / propreté","Végétation gênante","Eau stagnante / mauvaise évacuation"]],
+ ["Autre",["Autre problème"]]
+];
+const GCOL={"Piétons":"#e0322b","Vélo":"#1d9a52","Chaussée et circulation":"#0b4f9c","Cadre de vie":"#b25fd6","Autre":"#6b7785"};
+const catGroup={};CATS.forEach(([g,l])=>l.forEach(c=>catGroup[c]=g));
+const colOf=c=>GCOL[catGroup[c]]||GCOL.Autre;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const opts=CATS.map(([g,l])=>`<optgroup label="${g}">${l.map(c=>`<option>${c}</option>`).join("")}</optgroup>`).join("");
+$("cat").innerHTML=`<option value="">— Choisir —</option>`+opts;
+$("fCat").innerHTML+=opts;
+
+/* ---------- carte ---------- */
+const map=L.map("map",{zoomControl:true,preferCanvas:true,doubleClickZoom:false,minZoom:12,maxZoom:19}).setView([48.7326,7.910],15);
+const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches};
+const PAL={l:{"--mute":"#5a6878","--bld":"#cfc8be","--road":"#ffffff","--roadline":"#bdb6ab"},d:{"--mute":"#9fb0c2","--bld":"#3a4656","--road":"#56677c","--roadline":"#22303f"}};
+const css=n=>PAL[dark()?"d":"l"][n];
+const osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
+let commune=null,base=null;
+const RW={motorway:5,trunk:5,primary:5,secondary:4.5,tertiary:4,residential:3,unclassified:3,living_street:3,service:1.8,track:1.4,footway:1.2,path:1.2,cycleway:1.4,steps:1.2};
+function loadBase(){
+  fetch("fond-herrlisheim.json").then(async r=>{
+    const rd=r.body.getReader();let got=0,parts=[];
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$("loading").textContent=`Chargement du fond de carte… ${Math.round(got/1024)} Ko`}
+    return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  }).then(fc=>{
+    const F=k=>({type:"FeatureCollection",features:fc.features.filter(f=>f.properties.k===k)});
+    base=L.layerGroup().addTo(map);
+    L.geoJSON(F("eau"),{style:{color:"#7fb3d9",weight:1,fillColor:"#a9cfee",fillOpacity:.8},interactive:false}).addTo(base);
+    L.geoJSON(F("bati"),{style:{stroke:false,fillColor:css("--bld"),fillOpacity:1},interactive:false}).addTo(base);
+    const roads=F("route");
+    L.geoJSON(roads,{style:f=>({color:css("--roadline"),weight:(RW[f.properties.c]||2)+2,lineCap:"round"}),interactive:false}).addTo(base);
+    L.geoJSON(roads,{style:f=>({color:/primary|secondary|motorway/.test(f.properties.c)?"#ffd86b":css("--road"),weight:RW[f.properties.c]||2,lineCap:"round"}),interactive:false}).addTo(base);
+    const named={};roads.features.forEach(f=>{const n=f.properties.n;if(n&&f.geometry.type==="LineString"){const len=f.geometry.coordinates.length;if(!named[n]||len>named[n].len)named[n]={len,f}}});
+    const labels=L.layerGroup();
+    Object.entries(named).forEach(([n,{f}])=>{const c=f.geometry.coordinates[Math.floor(f.geometry.coordinates.length/2)];L.tooltip({permanent:true,direction:"center",className:"rname",interactive:false}).setLatLng([c[1],c[0]]).setContent(esc(n)).addTo(labels)});
+    const showL=()=>map.getZoom()>=17?labels.addTo(map):labels.remove();map.on("zoomend",showL);showL();
+    const cf=F("commune");
+    commune=L.geoJSON(cf,{style:{color:"#0b4f9c",weight:3,fill:false},interactive:false}).addTo(base);
+    map.fitBounds(commune.getBounds(),{padding:[10,10]});
+    map.setMaxBounds(commune.getBounds().pad(.4));
+    $("loading").hidden=true;
+  }).catch(e=>{$("loading").textContent="Fond de carte indisponible ("+e.message+"). Essayez le fond OSM.";});
+}
+loadBase();
+$("bFit").onclick=()=>commune?map.fitBounds(commune.getBounds()):map.setView([48.7326,7.910],14);
+$("bOsm").onclick=e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";e.currentTarget.setAttribute("aria-pressed",on);if(on){osm.addTo(map);base&&base.remove()}else{osm.remove();base&&base.addTo(map)}};
+
+/* point dans polygone (commune) */
+function inPoly(lat,lng){
+  if(!commune)return true;let ok=false;
+  commune.eachLayer(l=>{const gj=l.feature.geometry;const polys=gj.type==="Polygon"?[gj.coordinates]:gj.coordinates;
+    polys.forEach(p=>{let ins=false;const r=p[0];for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if((yi>lat)!==(yj>lat)&&lng<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}if(ins)ok=true})});
+  return ok;
+}
+
+/* ---------- dessin ---------- */
+let mode=null,pts=[],draft=null,vtx=L.layerGroup().addTo(map);
+const vIcon=L.divIcon({className:"",html:'<div class="vx"></div>',iconSize:[12,12],iconAnchor:[6,6]});
+const pinIcon=c=>L.divIcon({className:"",html:`<div class="pin" style="background:${c}"></div>`,iconSize:[26,26],iconAnchor:[13,26],popupAnchor:[0,-24]});
+const R=6371008.8,rad=d=>d*Math.PI/180;
+function dist(a,b){const dl=rad(b[0]-a[0]),dg=rad(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function lengthM(p){let s=0;for(let i=1;i<p.length;i++)s+=dist(p[i-1],p[i]);return s}
+function areaM2(p){const lat0=rad(p.reduce((s,q)=>s+q[0],0)/p.length);const xy=p.map(q=>[rad(q[1])*R*Math.cos(lat0),rad(q[0])*R]);let s=0;for(let i=0;i<xy.length;i++){const[a,b]=xy[i],[c,d]=xy[(i+1)%xy.length];s+=a*d-c*b}return Math.abs(s/2)}
+const minPts={point:1,line:2,polygon:3};
+const geomOk=()=>mode&&pts.length>=minPts[mode]&&pts.every(p=>inPoly(p[0],p[1]));
+function hint(t){$("hint").textContent=t||""}
+function setMode(m){
+  mode=m;pts=[];redraw();
+  document.querySelectorAll("#modes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m));
+  hint({point:"Cliquez sur la carte à l'endroit du problème",line:"Cliquez point par point le long du tronçon concerné",polygon:"Cliquez les sommets de la zone concernée"}[m]);
+  if(innerWidth<900)$("mapwrap").scrollIntoView({behavior:"smooth"});
+}
+document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+map.on("click",e=>{
+  if(!mode)return;const p=[+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)];
+  if(mode==="point")pts=[p];else pts.push(p);
+  redraw();
+  if(mode==="point")hint("");else hint(pts.length<minPts[mode]?"Continuez à cliquer…":"Cliquez encore pour ajouter, ou « Terminer » dans le formulaire");
+});
+function redraw(){
+  vtx.clearLayers();draft&&draft.remove();draft=null;
+  if(mode==="point"&&pts.length){draft=L.marker(pts[0],{icon:pinIcon("#e0322b"),draggable:true}).addTo(map);draft.on("dragend",e=>{const l=e.target.getLatLng();pts=[[+l.lat.toFixed(6),+l.lng.toFixed(6)]];geoInfo();check()})}
+  else if(pts.length){
+    draft=(mode==="polygon"&&pts.length>2?L.polygon(pts,{color:"#e0322b",weight:3,fillOpacity:.2}):L.polyline(pts,{color:"#e0322b",weight:4,dashArray:mode==="polygon"?"6 6":null})).addTo(map);
+    pts.forEach(p=>L.marker(p,{icon:vIcon,interactive:false}).addTo(vtx));
+  }
+  geoInfo();check();
+}
+function geoInfo(){
+  const b=$("geoBox");
+  if(!mode){b.className="geo no";b.textContent="Choisissez un type puis cliquez sur la carte.";return}
+  const ok=geomOk(),out=pts.length&&!pts.every(p=>inPoly(p[0],p[1]));
+  b.className="geo "+(ok?"ok":"no");
+  let t="";
+  if(!pts.length)t="Aucun point placé : cliquez sur la carte.";
+  else if(mode==="point")t=`Latitude ${pts[0][0]} · Longitude ${pts[0][1]}`;
+  else t=`${pts.length} sommet${pts.length>1?"s":""} · `+(mode==="line"?`longueur ${Math.round(lengthM(pts))} m`:pts.length>2?`surface ${Math.round(areaM2(pts))} m²`:"au moins 3 sommets");
+  if(out)t+=" — hors de la commune de Herrlisheim";
+  b.innerHTML=`<div>${esc(t)}</div>`+`<div class="acts">${mode==="point"?`<button type="button" id="gEdit">Saisir les coordonnées</button>`:`<button type="button" id="gUndo">Retirer le dernier point</button>`}<button type="button" id="gClear">Effacer</button></div><div id="gManual" hidden class="row" style="margin-top:8px;grid-template-columns:1fr 1fr auto"><input type="number" step="0.000001" id="mLat" placeholder="Latitude" aria-label="Latitude"><input type="number" step="0.000001" id="mLng" placeholder="Longitude" aria-label="Longitude"><button type="button" class="btn" id="mGo">OK</button></div>`;
+  $("gClear").onclick=()=>{pts=[];redraw()};
+  if($("gUndo"))$("gUndo").onclick=()=>{pts.pop();redraw()};
+  if($("gEdit"))$("gEdit").onclick=()=>{$("gManual").hidden=false;if(pts[0]){$("mLat").value=pts[0][0];$("mLng").value=pts[0][1]}};
+  if($("mGo"))$("mGo").onclick=()=>{const la=+$("mLat").value,ln=+$("mLng").value;if(la&&ln){pts=[[la,ln]];redraw();map.setView(pts[0],18)}};
+}
+function check(){$("send").disabled=!(geomOk()&&$("cat").value&&$("pub").checked)}
+["cat","pub"].forEach(i=>$(i).addEventListener("change",check));
+
+/* ---------- photo ---------- */
+let photoBlob=null;
+$("photo").onchange=async e=>{
+  const f=e.target.files[0];photoBlob=null;$("photoPrev").hidden=true;$("photoNote").textContent="";
+  if(!f)return;
+  try{
+    const bmp=await createImageBitmap(f);const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    photoBlob=await new Promise(r=>c.toBlob(r,"image/jpeg",.82));
+    $("photoPrev").src=URL.createObjectURL(photoBlob);$("photoPrev").hidden=false;
+    $("photoNote").textContent=assets?`Photo prête (${Math.round(photoBlob.size/1024)} Ko).`:"L'envoi de photos n'est pas disponible pour votre compte : le signalement partira sans photo.";
+  }catch(err){$("photoNote").textContent="Image illisible : essayez un JPEG ou un PNG."}
+};
+
+/* ---------- stockage ---------- */
+const shown=L.layerGroup().addTo(map);const layerOf={};
+let db=null,assets=null,downloads=null,items={},localMode=true;
+const LKEY="herrlisheim-signalements",MINE="herrlisheim-mes-signalements";
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let mine=new Set(ls.get(MINE,[]));
+function loadLocal(){items={};ls.get(LKEY,[]).forEach(r=>items[r.id]=r);render()}
+loadLocal();
+$("dbStatus").textContent="Connexion à la base partagée…";
+const tm=setTimeout(()=>{if(localMode)$("dbStatus").textContent="Base partagée injoignable : vos signalements restent pour l'instant dans ce navigateur."},10000);
+(async()=>{
+  const C=window.claude;if(!C?.use){clearTimeout(tm);$("dbStatus").textContent="Mode local : les signalements restent dans ce navigateur.";return}
+  C.use("assets").then(a=>{assets=a}).catch(()=>{});
+  C.use("downloads").then(d=>{downloads=d}).catch(()=>{});
+  try{db=await C.use("db")}catch{db=null}
+  if(!db){clearTimeout(tm);$("dbStatus").textContent="Connectez-vous pour partager vos signalements. En attendant, ils restent dans ce navigateur.";return}
+  db.collection("signalements").onSnapshot(snap=>{
+    clearTimeout(tm);localMode=false;$("dbStatus").textContent="";
+    items={};snap.docs.forEach(d=>{const r=d.data();if(r&&r.geom)items[d.id]={...r,id:d.id}});render();
+  },err=>{clearTimeout(tm);$("dbStatus").textContent="Lecture de la base impossible ("+(err?.message||err)+"). Mode local.";});
+})();
+
+$("pNew").addEventListener("submit",async e=>{
+  e.preventDefault();if($("send").disabled)return;
+  const btn=$("send");btn.disabled=true;$("sendNote").textContent="Envoi…";
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const g=mode==="point"?{type:"Point",coordinates:[pts[0][1],pts[0][0]]}:mode==="line"?{type:"LineString",coordinates:pts.map(p=>[p[1],p[0]])}:{type:"Polygon",coordinates:[[...pts,pts[0]].map(p=>[p[1],p[0]])]};
+  const now=new Date(),pad=n=>String(n).padStart(2,"0");
+  const r={id,date:`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    categorie:$("cat").value,groupe:catGroup[$("cat").value],gravite:$("grav").value,description:$("desc").value.trim().slice(0,1500),
+    type_geom:mode,geom:JSON.stringify(g),longueur_m:mode==="line"?Math.round(lengthM(pts)):null,surface_m2:mode==="polygon"?Math.round(areaM2(pts)):null,
+    age:$("age").value,genre:$("genre").value,commune_residence:$("res").value.trim().slice(0,80),commune:"Herrlisheim",code_postal:"67850",statut:"nouveau",photo:null};
+  try{
+    if(photoBlob&&assets){$("sendNote").textContent="Envoi de la photo…";const a=await assets.upload(photoBlob);r.photo=a.id}
+    if(db&&!localMode){await db.doc("signalements/"+id).set(r)}
+    else{const all=ls.get(LKEY,[]);all.push(r);ls.set(LKEY,all);items[id]=r;render()}
+    mine.add(id);ls.set(MINE,[...mine]);
+    $("sendNote").textContent="Merci ! Signalement enregistré.";
+    $("pNew").reset();photoBlob=null;$("photoPrev").hidden=true;$("photoNote").textContent="";mode=null;pts=[];redraw();
+    document.querySelectorAll("#modes button").forEach(b=>b.setAttribute("aria-pressed","false"));hint("");
+  }catch(err){$("sendNote").textContent="Échec de l'envoi : "+(err?.message||err);btn.disabled=false}
+});
+
+/* ---------- affichage ---------- */
+const photoUrl=r=>r.photo?"/_blob/"+encodeURIComponent(r.photo):"";
+function popup(r){return `<b>${esc(r.categorie)}</b><br><small>${esc(r.date)} · ${esc({faible:"gênant",moyenne:"dangereux par moments",forte:"très dangereux"}[r.gravite]||"")}</small>${r.description?`<p style="margin:6px 0 0">${esc(r.description)}</p>`:""}${r.photo?`<img src="${photoUrl(r)}" alt="Photo du signalement">`:""}${mine.has(r.id)?`<p style="margin:6px 0 0"><button type="button" class="btn" data-del="${esc(r.id)}">Supprimer mon signalement</button></p>`:""}`}
+function render(){
+  shown.clearLayers();
+  const f=$("fCat").value;const arr=Object.values(items).sort((a,b)=>b.date.localeCompare(a.date));
+  arr.forEach(r=>{
+    if(f&&r.categorie!==f)return;let g;try{g=JSON.parse(r.geom)}catch{return}
+    const c=colOf(r.categorie);let l;
+    if(g.type==="Point")l=L.marker([g.coordinates[1],g.coordinates[0]],{icon:pinIcon(c)});
+    else if(g.type==="LineString")l=L.polyline(g.coordinates.map(p=>[p[1],p[0]]),{color:c,weight:6,opacity:.9});
+    else l=L.polygon(g.coordinates[0].map(p=>[p[1],p[0]]),{color:c,weight:2,fillOpacity:.3});
+    l.bindPopup(()=>popup(r),{maxWidth:260}).addTo(shown);layerOf[r.id]=l;
+  });
+  const vis=arr.filter(r=>!f||r.categorie===f);
+  $("list").innerHTML=vis.length?vis.map(r=>`<li data-id="${esc(r.id)}" tabindex="0"><span class="dot" style="background:${colOf(r.categorie)}"></span><h3>${esc(r.categorie)}</h3><p>${esc(r.date)} · ${esc({point:"point",line:"ligne",polygon:"zone"}[r.type_geom])}${r.longueur_m?` · ${r.longueur_m} m`:""}${r.surface_m2?` · ${r.surface_m2} m²`:""}</p>${r.description?`<p>${esc(r.description.slice(0,160))}</p>`:""}${r.photo?`<img src="${photoUrl(r)}" alt="" loading="lazy">`:""}</li>`).join(""):`<li style="cursor:default;display:block"><p>Aucun signalement pour le moment. Soyez le premier : onglet « Nouveau ».</p></li>`;
+  const cnt={};arr.forEach(r=>cnt[r.categorie]=(cnt[r.categorie]||0)+1);
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);const mx=top[0]?.[1]||1;
+  $("fTotal").textContent=arr.length;$("fTop").textContent=top[0]?top[0][1]+"×":"—";$("fTopL").textContent=top[0]?top[0][0]:"catégorie la plus citée";
+  $("bars").innerHTML=top.length?top.map(([c,n])=>`<div><span>${esc(c)}<i style="width:${n/mx*100}%;background:${colOf(c)}"></i></span><b>${n}</b></div>`).join(""):`<p class="note">Pas encore de données.</p>`;
+}
+$("fCat").onchange=render;
+$("list").addEventListener("click",e=>{const li=e.target.closest("li[data-id]");if(!li)return;const l=layerOf[li.dataset.id];if(!l)return;
+  if(l.getLatLng)map.setView(l.getLatLng(),18);else map.fitBounds(l.getBounds(),{maxZoom:18,padding:[30,30]});l.openPopup();if(innerWidth<900)$("mapwrap").scrollIntoView({behavior:"smooth"})});
+$("list").addEventListener("keydown",e=>{if(e.key==="Enter")e.target.click()});
+map.on("popupopen",e=>{const b=e.popup.getElement().querySelector("[data-del]");if(!b)return;b.onclick=async()=>{
+  const id=b.dataset.del;b.textContent="Cliquez encore pour confirmer";b.onclick=async()=>{
+    try{if(db&&!localMode)await db.doc("signalements/"+id).delete();else{ls.set(LKEY,ls.get(LKEY,[]).filter(r=>r.id!==id));delete items[id];render()}mine.delete(id);ls.set(MINE,[...mine]);map.closePopup()}catch(err){b.textContent="Échec : "+(err?.message||err)}}}});
+
+/* ---------- onglets ---------- */
+const tabs=[["tNew","pNew"],["tList","pList"],["tData","pData"]];
+tabs.forEach(([t,p])=>$(t).onclick=()=>tabs.forEach(([t2,p2])=>{$(t2).setAttribute("aria-selected",t2===t);$(p2).hidden=t2!==t}));
+
+/* ---------- export ---------- */
+function centroid(g){const c=g.type==="Point"?[g.coordinates]:g.type==="LineString"?g.coordinates:g.coordinates[0].slice(0,-1);return[c.reduce((s,p)=>s+p[1],0)/c.length,c.reduce((s,p)=>s+p[0],0)/c.length]}
+function wkt(g){const s=c=>c.map(p=>p[0]+" "+p[1]).join(", ");return g.type==="Point"?`POINT (${g.coordinates[0]} ${g.coordinates[1]})`:g.type==="LineString"?`LINESTRING (${s(g.coordinates)})`:`POLYGON ((${s(g.coordinates[0])}))`}
+const COLS=["id","date","commune","code_postal","groupe","categorie","gravite","description","type_geom","latitude","longitude","longueur_m","surface_m2","wkt","age","genre","commune_residence","statut","photo_url"];
+function rows(){return Object.values(items).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>{const g=JSON.parse(r.geom);const[la,ln]=centroid(g);
+  return{...r,latitude:la.toFixed(6),longitude:ln.toFixed(6),wkt:wkt(g),photo_url:r.photo?location.origin+photoUrl(r):""}})}
+function csv(){const q=v=>{v=v==null?"":String(v);return/[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  return "\ufeff"+[COLS.join(";"),...rows().map(r=>COLS.map(c=>q(r[c])).join(";"))].join("\r\n")}
+function geojson(){return JSON.stringify({type:"FeatureCollection",features:rows().map(r=>{const p={};COLS.filter(c=>c!=="wkt").forEach(c=>p[c]=r[c]);return{type:"Feature",properties:p,geometry:JSON.parse(r.geom)}})},null,1)}
+const stamp=()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")};
+async function save(name,data){
+  if(!Object.keys(items).length){$("dlNote").textContent="Aucun signalement à exporter.";return}
+  if(!downloads){$("dlNote").textContent="Téléchargement indisponible ici : utilisez « Copier le CSV ».";return}
+  try{await downloads.save({filename:name,data});$("dlNote").textContent="Fichier enregistré."}catch(e){$("dlNote").textContent=e?.code==="declined"?"Téléchargement annulé.":"Téléchargement impossible : "+(e?.message||e)}
+}
+$("dlCsv").onclick=()=>save(`signalements-herrlisheim-${stamp()}.csv`,csv());
+$("dlGeo").onclick=()=>save(`signalements-herrlisheim-${stamp()}.json`,geojson());
+$("cpCsv").onclick=async()=>{const t=csv().slice(1);$("copyBox").hidden=false;$("copyBox").value=t;try{await navigator.clipboard.writeText(t);$("dlNote").textContent="CSV copié dans le presse-papiers."}catch{$("copyBox").select();$("dlNote").textContent="Sélectionnez le texte ci-dessous et copiez-le."}};
+
+addEventListener("claude:export",e=>e.detail.setRows("#list",rows().map(r=>({Date:r.date,Catégorie:r.categorie,Gravité:r.gravite,Géométrie:r.type_geom,Latitude:r.latitude,Longitude:r.longitude,Description:r.description}))));
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
