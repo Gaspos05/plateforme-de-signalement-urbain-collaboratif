@@ -1,0 +1,12 @@
+{
+  "name": "plateforme-de-signalement-urbain-collaboratif",
+  "version": "1.0.0",
+  "description": "Carte collaborative et open source de signalement des problèmes de l'espace public (commune pilote : Herrlisheim 67850).",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test server/*.test.js"
+  }
+}

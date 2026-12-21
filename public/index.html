@@ -197,15 +197,10 @@ footer a{color:var(--blue2)}
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="categories.js"></script>
 <script>
 {
-const CATS=[
- ["Piétons",["Passage piéton dangereux","Passage piéton manquant","Trottoir trop étroit","Trottoir dégradé ou mal entretenu","Trottoir encombré (voitures, poubelles, haies)","Absence de trottoir","Bateau / abaissé manquant (fauteuil, poussette)"]],
- ["Vélo",["Aménagement cyclable dangereux","Aménagement cyclable manquant","Stationnement vélo manquant"]],
- ["Chaussée et circulation",["Chaussée dégradée / nid-de-poule","Vitesse excessive","Carrefour dangereux","Visibilité insuffisante","Signalisation manquante ou abîmée","Marquage au sol effacé","Stationnement gênant récurrent"]],
- ["Cadre de vie",["Éclairage public défaillant","Mobilier urbain dégradé","Manque de bancs","Manque d'ombre / d'arbres","Dépôts sauvages / propreté","Végétation gênante","Eau stagnante / mauvaise évacuation"]],
- ["Autre",["Autre problème"]]
-];
+const CATS=window.CATEGORIES;
 const GCOL={"Piétons":"#e0322b","Vélo":"#1d9a52","Chaussée et circulation":"#0b4f9c","Cadre de vie":"#b25fd6","Autre":"#6b7785"};
 const catGroup={};CATS.forEach(([g,l])=>l.forEach(c=>catGroup[c]=g));
 const colOf=c=>GCOL[catGroup[c]]||GCOL.Autre;
@@ -321,28 +316,39 @@ $("photo").onchange=async e=>{
     const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
     photoBlob=await new Promise(r=>c.toBlob(r,"image/jpeg",.82));
     $("photoPrev").src=URL.createObjectURL(photoBlob);$("photoPrev").hidden=false;
-    $("photoNote").textContent=assets?`Photo prête (${Math.round(photoBlob.size/1024)} Ko).`:"L'envoi de photos n'est pas disponible pour votre compte : le signalement partira sans photo.";
+    $("photoNote").textContent=canPhoto()?`Photo prête (${Math.round(photoBlob.size/1024)} Ko).`:"L'envoi de photos n'est pas disponible pour votre compte : le signalement partira sans photo.";
   }catch(err){$("photoNote").textContent="Image illisible : essayez un JPEG ou un PNG."}
 };
 
 /* ---------- stockage ---------- */
 const shown=L.layerGroup().addTo(map);const layerOf={};
-let db=null,assets=null,downloads=null,items={},localMode=true;
-const LKEY="herrlisheim-signalements",MINE="herrlisheim-mes-signalements";
+let db=null,assets=null,downloads=null,items={},store="local";
+/* store : "claude" (artefact claude.ai), "api" (serveur autonome, dossier server/), "local" (navigateur seul) */
+const LKEY="herrlisheim-signalements",MINE="herrlisheim-mes-signalements",TOKENS="herrlisheim-jetons";
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-let mine=new Set(ls.get(MINE,[]));
+let mine=new Set(ls.get(MINE,[]));const tokens=ls.get(TOKENS,{});
+const canPhoto=()=>store==="api"||(store==="claude"&&!!assets);
 function loadLocal(){items={};ls.get(LKEY,[]).forEach(r=>items[r.id]=r);render()}
 loadLocal();
 $("dbStatus").textContent="Connexion à la base partagée…";
-const tm=setTimeout(()=>{if(localMode)$("dbStatus").textContent="Base partagée injoignable : vos signalements restent pour l'instant dans ce navigateur."},10000);
+async function api(path,opt={}){
+  const r=await fetch("api/"+path,{...opt,headers:{"Content-Type":"application/json",...(opt.headers||{})}});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||("HTTP "+r.status));return j;
+}
+async function refreshApi(){const j=await api("signalements");items={};j.signalements.forEach(r=>items[r.id]=r);render()}
+function blobToDataURL(b){return new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=ko;f.readAsDataURL(b)})}
 (async()=>{
-  const C=window.claude;if(!C?.use){clearTimeout(tm);$("dbStatus").textContent="Mode local : les signalements restent dans ce navigateur.";return}
+  /* 1. serveur autonome */
+  try{await refreshApi();store="api";$("dbStatus").textContent="";setInterval(()=>refreshApi().catch(()=>{}),30000);return}catch{}
+  /* 2. artefact claude.ai */
+  const C=window.claude;if(!C?.use){$("dbStatus").textContent="Mode local : aucun serveur trouvé, les signalements restent dans ce navigateur.";return}
+  const tm=setTimeout(()=>{if(store==="local")$("dbStatus").textContent="Base partagée injoignable : vos signalements restent pour l'instant dans ce navigateur."},10000);
   C.use("assets").then(a=>{assets=a}).catch(()=>{});
   C.use("downloads").then(d=>{downloads=d}).catch(()=>{});
   try{db=await C.use("db")}catch{db=null}
   if(!db){clearTimeout(tm);$("dbStatus").textContent="Connectez-vous pour partager vos signalements. En attendant, ils restent dans ce navigateur.";return}
   db.collection("signalements").onSnapshot(snap=>{
-    clearTimeout(tm);localMode=false;$("dbStatus").textContent="";
+    clearTimeout(tm);store="claude";$("dbStatus").textContent="";
     items={};snap.docs.forEach(d=>{const r=d.data();if(r&&r.geom)items[d.id]={...r,id:d.id}});render();
   },err=>{clearTimeout(tm);$("dbStatus").textContent="Lecture de la base impossible ("+(err?.message||err)+"). Mode local.";});
 })();
@@ -350,7 +356,7 @@ const tm=setTimeout(()=>{if(localMode)$("dbStatus").textContent="Base partagée 
 $("pNew").addEventListener("submit",async e=>{
   e.preventDefault();if($("send").disabled)return;
   const btn=$("send");btn.disabled=true;$("sendNote").textContent="Envoi…";
-  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  let id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   const g=mode==="point"?{type:"Point",coordinates:[pts[0][1],pts[0][0]]}:mode==="line"?{type:"LineString",coordinates:pts.map(p=>[p[1],p[0]])}:{type:"Polygon",coordinates:[[...pts,pts[0]].map(p=>[p[1],p[0]])]};
   const now=new Date(),pad=n=>String(n).padStart(2,"0");
   const r={id,date:`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
@@ -358,9 +364,14 @@ $("pNew").addEventListener("submit",async e=>{
     type_geom:mode,geom:JSON.stringify(g),longueur_m:mode==="line"?Math.round(lengthM(pts)):null,surface_m2:mode==="polygon"?Math.round(areaM2(pts)):null,
     age:$("age").value,genre:$("genre").value,commune_residence:$("res").value.trim().slice(0,80),commune:"Herrlisheim",code_postal:"67850",statut:"nouveau",photo:null};
   try{
-    if(photoBlob&&assets){$("sendNote").textContent="Envoi de la photo…";const a=await assets.upload(photoBlob);r.photo=a.id}
-    if(db&&!localMode){await db.doc("signalements/"+id).set(r)}
-    else{const all=ls.get(LKEY,[]);all.push(r);ls.set(LKEY,all);items[id]=r;render()}
+    if(store==="api"){
+      const body={...r,geom:g};if(photoBlob){$("sendNote").textContent="Envoi de la photo…";body.photo=await blobToDataURL(photoBlob)}
+      const res=await api("signalements",{method:"POST",body:JSON.stringify(body)});
+      id=res.id;tokens[id]=res.jetonSuppression;ls.set(TOKENS,tokens);await refreshApi();
+    }else if(store==="claude"){
+      if(photoBlob&&assets){$("sendNote").textContent="Envoi de la photo…";const a=await assets.upload(photoBlob);r.photo=a.id}
+      await db.doc("signalements/"+id).set(r);
+    }else{const all=ls.get(LKEY,[]);all.push(r);ls.set(LKEY,all);items[id]=r;render()}
     mine.add(id);ls.set(MINE,[...mine]);
     $("sendNote").textContent="Merci ! Signalement enregistré.";
     $("pNew").reset();photoBlob=null;$("photoPrev").hidden=true;$("photoNote").textContent="";mode=null;pts=[];redraw();
@@ -369,8 +380,9 @@ $("pNew").addEventListener("submit",async e=>{
 });
 
 /* ---------- affichage ---------- */
-const photoUrl=r=>r.photo?"/_blob/"+encodeURIComponent(r.photo):"";
-function popup(r){return `<b>${esc(r.categorie)}</b><br><small>${esc(r.date)} · ${esc({faible:"gênant",moyenne:"dangereux par moments",forte:"très dangereux"}[r.gravite]||"")}</small>${r.description?`<p style="margin:6px 0 0">${esc(r.description)}</p>`:""}${r.photo?`<img src="${photoUrl(r)}" alt="Photo du signalement">`:""}${mine.has(r.id)?`<p style="margin:6px 0 0"><button type="button" class="btn" data-del="${esc(r.id)}">Supprimer mon signalement</button></p>`:""}`}
+const photoUrl=r=>!r.photo?"":store==="api"?"photos/"+encodeURIComponent(r.photo):"/_blob/"+encodeURIComponent(r.photo);
+const STATUT={nouveau:"nouveau",en_cours:"pris en charge",resolu:"résolu",rejete:"hors champ"};
+function popup(r){return `<b>${esc(r.categorie)}</b><br><small>${esc(r.date)} · ${esc({faible:"gênant",moyenne:"dangereux par moments",forte:"très dangereux"}[r.gravite]||"")} · ${esc(STATUT[r.statut]||r.statut||"nouveau")}</small>${r.description?`<p style="margin:6px 0 0">${esc(r.description)}</p>`:""}${r.photo?`<img src="${photoUrl(r)}" alt="Photo du signalement">`:""}${mine.has(r.id)?`<p style="margin:6px 0 0"><button type="button" class="btn" data-del="${esc(r.id)}">Supprimer mon signalement</button></p>`:""}`}
 function render(){
   shown.clearLayers();
   const f=$("fCat").value;const arr=Object.values(items).sort((a,b)=>b.date.localeCompare(a.date));
@@ -395,7 +407,7 @@ $("list").addEventListener("click",e=>{const li=e.target.closest("li[data-id]");
 $("list").addEventListener("keydown",e=>{if(e.key==="Enter")e.target.click()});
 map.on("popupopen",e=>{const b=e.popup.getElement().querySelector("[data-del]");if(!b)return;b.onclick=async()=>{
   const id=b.dataset.del;b.textContent="Cliquez encore pour confirmer";b.onclick=async()=>{
-    try{if(db&&!localMode)await db.doc("signalements/"+id).delete();else{ls.set(LKEY,ls.get(LKEY,[]).filter(r=>r.id!==id));delete items[id];render()}mine.delete(id);ls.set(MINE,[...mine]);map.closePopup()}catch(err){b.textContent="Échec : "+(err?.message||err)}}}});
+    try{if(store==="api"){await api("signalements/"+encodeURIComponent(id),{method:"DELETE",headers:{"X-Jeton-Suppression":tokens[id]||""}});delete tokens[id];ls.set(TOKENS,tokens);await refreshApi()}else if(store==="claude")await db.doc("signalements/"+id).delete();else{ls.set(LKEY,ls.get(LKEY,[]).filter(r=>r.id!==id));delete items[id];render()}mine.delete(id);ls.set(MINE,[...mine]);map.closePopup()}catch(err){b.textContent="Échec : "+(err?.message||err)}}}});
 
 /* ---------- onglets ---------- */
 const tabs=[["tNew","pNew"],["tList","pList"],["tData","pData"]];
@@ -407,13 +419,14 @@ function wkt(g){const s=c=>c.map(p=>p[0]+" "+p[1]).join(", ");return g.type==="P
 const COLS=["id","date","commune","code_postal","groupe","categorie","gravite","description","type_geom","latitude","longitude","longueur_m","surface_m2","wkt","age","genre","commune_residence","statut","photo_url"];
 function rows(){return Object.values(items).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>{const g=JSON.parse(r.geom);const[la,ln]=centroid(g);
   return{...r,latitude:la.toFixed(6),longitude:ln.toFixed(6),wkt:wkt(g),photo_url:r.photo?location.origin+photoUrl(r):""}})}
-function csv(){const q=v=>{v=v==null?"":String(v);return/[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function csv(){const q=v=>{v=v==null?"":String(v);if(/^[=+\-@\t\r]/.test(v)&&isNaN(+v))v="'"+v;return/[";\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   return "\ufeff"+[COLS.join(";"),...rows().map(r=>COLS.map(c=>q(r[c])).join(";"))].join("\r\n")}
 function geojson(){return JSON.stringify({type:"FeatureCollection",features:rows().map(r=>{const p={};COLS.filter(c=>c!=="wkt").forEach(c=>p[c]=r[c]);return{type:"Feature",properties:p,geometry:JSON.parse(r.geom)}})},null,1)}
 const stamp=()=>{const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")};
 async function save(name,data){
   if(!Object.keys(items).length){$("dlNote").textContent="Aucun signalement à exporter.";return}
-  if(!downloads){$("dlNote").textContent="Téléchargement indisponible ici : utilisez « Copier le CSV ».";return}
+  if(!downloads){if(window.claude){$("dlNote").textContent="Téléchargement indisponible ici : utilisez « Copier le CSV ».";return}
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:name.endsWith(".csv")?"text/csv":"application/geo+json"}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);$("dlNote").textContent="Fichier téléchargé.";return}
   try{await downloads.save({filename:name,data});$("dlNote").textContent="Fichier enregistré."}catch(e){$("dlNote").textContent=e?.code==="declined"?"Téléchargement annulé.":"Téléchargement impossible : "+(e?.message||e)}
 }
 $("dlCsv").onclick=()=>save(`signalements-herrlisheim-${stamp()}.csv`,csv());
